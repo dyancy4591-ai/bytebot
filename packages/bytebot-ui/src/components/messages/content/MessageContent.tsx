@@ -26,6 +26,7 @@ export function MessageContent({
     if (
       isToolResultContentBlock(block) &&
       block.content &&
+      Array.isArray(block.content) &&
       block.content.some((contentBlock) => isImageContentBlock(contentBlock))
     ) {
       return true;
