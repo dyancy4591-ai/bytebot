@@ -239,6 +239,93 @@ export class OpenAIService implements BytebotAgentService {
     return openaiMessages;
   }
 
+  /**
+   * Normalize coordinate formats from various LLM providers
+   * Handles: strings ("450,300"), arrays ([450, 300]), objects ({x: 450, y: 300})
+   */
+  private normalizeCoordinates(value: any): { x: number; y: number } | null {
+    if (!value) return null;
+
+    // Already in correct format
+    if (typeof value === 'object' && 'x' in value && 'y' in value) {
+      return { x: Number(value.x), y: Number(value.y) };
+    }
+
+    // String format: "450,300"
+    if (typeof value === 'string') {
+      const parts = value.split(',').map((s) => s.trim());
+      if (parts.length === 2) {
+        const x = Number(parts[0]);
+        const y = Number(parts[1]);
+        if (!isNaN(x) && !isNaN(y)) {
+          this.logger.debug(
+            `Normalized string coordinates "${value}" to {x: ${x}, y: ${y}}`,
+          );
+          return { x, y };
+        }
+      }
+    }
+
+    // Array format: [450, 300]
+    if (Array.isArray(value) && value.length === 2) {
+      const x = Number(value[0]);
+      const y = Number(value[1]);
+      if (!isNaN(x) && !isNaN(y)) {
+        this.logger.debug(
+          `Normalized array coordinates [${value}] to {x: ${x}, y: ${y}}`,
+        );
+        return { x, y };
+      }
+    }
+
+    this.logger.warn(`Unable to normalize coordinates: ${JSON.stringify(value)}`);
+    return null;
+  }
+
+  /**
+   * Normalize tool input to handle various coordinate formats
+   */
+  private normalizeToolInput(toolName: string, input: any): any {
+    if (!input || typeof input !== 'object') return input;
+
+    const normalized = { ...input };
+
+    // Tools that use single coordinates
+    if (
+      toolName === 'computer_move_mouse' ||
+      toolName === 'computer_click_mouse' ||
+      toolName === 'computer_press_mouse' ||
+      toolName === 'computer_scroll'
+    ) {
+      if ('coordinates' in normalized && normalized.coordinates !== undefined) {
+        const normalizedCoords = this.normalizeCoordinates(normalized.coordinates);
+        if (normalizedCoords) {
+          normalized.coordinates = normalizedCoords;
+        } else if (normalized.coordinates !== null) {
+          // If normalization failed and coordinates is not null, log warning
+          this.logger.warn(
+            `Failed to normalize coordinates for ${toolName}: ${JSON.stringify(normalized.coordinates)}`,
+          );
+        }
+      }
+    }
+
+    // Tools that use path (array of coordinates)
+    if (
+      toolName === 'computer_trace_mouse' ||
+      toolName === 'computer_drag_mouse'
+    ) {
+      if ('path' in normalized && Array.isArray(normalized.path)) {
+        normalized.path = normalized.path.map((coord: any) => {
+          const normalizedCoord = this.normalizeCoordinates(coord);
+          return normalizedCoord || coord;
+        });
+      }
+    }
+
+    return normalized;
+  }
+
   private formatOpenAIResponse(
     response: OpenAI.Responses.ResponseOutputItem[],
   ): MessageContentBlock[] {
@@ -270,11 +357,16 @@ export class OpenAIService implements BytebotAgentService {
         case 'function_call':
           // Handle ResponseFunctionToolCall
           const toolCall = item;
+          const parsedInput = JSON.parse(toolCall.arguments);
+          const normalizedInput = this.normalizeToolInput(
+            toolCall.name,
+            parsedInput,
+          );
           contentBlocks.push({
             type: MessageContentType.ToolUse,
             id: toolCall.call_id,
             name: toolCall.name,
-            input: JSON.parse(toolCall.arguments),
+            input: normalizedInput,
           } as ToolUseContentBlock);
           break;
 
