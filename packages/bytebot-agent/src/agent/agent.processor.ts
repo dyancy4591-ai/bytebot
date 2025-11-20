@@ -47,6 +47,8 @@ export class AgentProcessor {
   private isProcessing = false;
   private abortController: AbortController | null = null;
   private services: Record<string, BytebotAgentService> = {};
+  private readonly MAX_ITERATIONS = 50;
+  private iterationCounts = new Map<string, number>();
 
   constructor(
     private readonly tasksService: TasksService,
@@ -145,8 +147,27 @@ export class AgentProcessor {
         );
         this.isProcessing = false;
         this.currentTaskId = null;
+        this.iterationCounts.delete(taskId);
         return;
       }
+
+      // Check iteration limit to prevent infinite loops
+      const currentIterations = this.iterationCounts.get(taskId) || 0;
+      if (currentIterations >= this.MAX_ITERATIONS) {
+        this.logger.error(
+          `Task ${taskId} exceeded maximum iterations (${this.MAX_ITERATIONS}), marking as failed`,
+        );
+        await this.tasksService.update(taskId, {
+          status: TaskStatus.FAILED,
+        });
+        this.isProcessing = false;
+        this.currentTaskId = null;
+        this.iterationCounts.delete(taskId);
+        this.iterationCounts.delete(taskId);
+        return;
+      }
+
+      this.iterationCounts.set(taskId, currentIterations + 1);
 
       this.logger.log(`Processing iteration for task ID: ${taskId}`);
 
@@ -195,6 +216,7 @@ export class AgentProcessor {
         });
         this.isProcessing = false;
         this.currentTaskId = null;
+        this.iterationCounts.delete(taskId);
         return;
       }
 
@@ -221,6 +243,7 @@ export class AgentProcessor {
         });
         this.isProcessing = false;
         this.currentTaskId = null;
+        this.iterationCounts.delete(taskId);
         return;
       }
 
@@ -398,8 +421,28 @@ export class AgentProcessor {
         });
         this.isProcessing = false;
         this.currentTaskId = null;
+        this.iterationCounts.delete(taskId);
       }
     }
+  }
+
+  private shouldContinueProcessing(
+    taskId: string,
+    messageContentBlocks: MessageContentBlock[],
+    setTaskStatusToolUseBlock: SetTaskStatusToolUseBlock | null,
+  ): boolean {
+    // If the agent explicitly set task status, don't continue
+    if (setTaskStatusToolUseBlock) {
+      return false;
+    }
+
+    // Check if any tool calls were made (excluding set_task_status which we already checked)
+    const hasToolCalls = messageContentBlocks.some(
+      (block) => block.type === MessageContentType.ToolUse && block.name !== 'set_task_status'
+    );
+
+    // Continue processing if there are tool calls that need to be executed
+    return hasToolCalls;
   }
 
   async stopProcessing(): Promise<void> {
@@ -416,5 +459,8 @@ export class AgentProcessor {
 
     this.isProcessing = false;
     this.currentTaskId = null;
+    if (this.currentTaskId) {
+      this.iterationCounts.delete(this.currentTaskId);
+    }
   }
 }
