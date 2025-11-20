@@ -25,11 +25,19 @@ import {
 } from '@google/genai';
 import { v4 as uuid } from 'uuid';
 import { DEFAULT_MODEL } from './google.constants';
+import {
+  retryWithBackoff,
+  isRateLimitError,
+  RequestThrottler,
+} from '../common/retry.util';
 
 @Injectable()
 export class GoogleService implements BytebotAgentService {
   private readonly google: GoogleGenAI;
   private readonly logger = new Logger(GoogleService.name);
+  private readonly throttler: RequestThrottler;
+  private readonly maxRetries: number;
+  private readonly retryEnabled: boolean;
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY');
@@ -43,6 +51,27 @@ export class GoogleService implements BytebotAgentService {
     this.google = new GoogleGenAI({
       apiKey: apiKey || 'dummy-key-for-initialization',
     });
+
+    // Configure retry and throttling settings
+    this.maxRetries = parseInt(
+      this.configService.get<string>('GEMINI_MAX_RETRIES') || '5',
+      10,
+    );
+    this.retryEnabled =
+      this.configService.get<string>('GEMINI_RETRY_ENABLED') !== 'false';
+
+    const throttleDelayMs = parseInt(
+      this.configService.get<string>('GEMINI_THROTTLE_MS') || '500',
+      10,
+    );
+    this.throttler = new RequestThrottler(
+      throttleDelayMs,
+      GoogleService.name,
+    );
+
+    this.logger.log(
+      `GoogleService initialized with retry=${this.retryEnabled}, maxRetries=${this.maxRetries}, throttle=${throttleDelayMs}ms`,
+    );
   }
 
   async generateMessage(
@@ -53,13 +82,22 @@ export class GoogleService implements BytebotAgentService {
     signal?: AbortSignal,
   ): Promise<BytebotAgentResponse> {
     try {
+      // Apply throttling to prevent rapid-fire requests
+      await this.throttler.throttle();
+
       const maxTokens = 8192;
 
       // Convert our message content blocks to Anthropic's expected format
       const googleMessages = this.formatMessagesForGoogle(messages);
 
-      const response: GenerateContentResponse =
-        await this.google.models.generateContent({
+      // Wrap the API call with retry logic
+      const makeRequest = async (): Promise<GenerateContentResponse> => {
+        // Check if request was aborted before making the call
+        if (signal?.aborted) {
+          throw new Error('AbortError: Request was aborted');
+        }
+
+        return await this.google.models.generateContent({
           model,
           contents: googleMessages,
           config: {
@@ -78,6 +116,30 @@ export class GoogleService implements BytebotAgentService {
             abortSignal: signal,
           },
         });
+      };
+
+      const response: GenerateContentResponse = this.retryEnabled
+        ? await retryWithBackoff(makeRequest, {
+            maxRetries: this.maxRetries,
+            initialDelayMs: 1000,
+            maxDelayMs: 32000,
+            backoffMultiplier: 2,
+            jitterFactor: 0.25,
+            onRetry: (error, attempt, delayMs) => {
+              if (isRateLimitError(error)) {
+                this.logger.warn(
+                  `Rate limit hit on attempt ${attempt}/${this.maxRetries + 1}. ` +
+                    `Retrying in ${delayMs}ms. Error: ${error.message}`,
+                );
+              } else {
+                this.logger.warn(
+                  `Retryable error on attempt ${attempt}/${this.maxRetries + 1}. ` +
+                    `Retrying in ${delayMs}ms. Error: ${error.message}`,
+                );
+              }
+            },
+          })
+        : await makeRequest();
 
       const candidate = response.candidates?.[0];
 
@@ -104,9 +166,25 @@ export class GoogleService implements BytebotAgentService {
         },
       };
     } catch (error) {
-      if (error.message.includes('AbortError')) {
+      if (error.message?.includes('AbortError')) {
         throw new BytebotAgentInterrupt();
       }
+
+      // Provide helpful error messages for rate limits
+      if (isRateLimitError(error)) {
+        const errorMessage =
+          `Google Gemini API rate limit exceeded. ` +
+          `This usually happens when using the free tier or when making too many requests. ` +
+          `Suggestions: ` +
+          `1) Upgrade your Google AI API tier for higher limits, ` +
+          `2) Reduce the frequency of tasks, ` +
+          `3) Wait a few minutes before trying again. ` +
+          `Original error: ${error.message}`;
+
+        this.logger.error(errorMessage);
+        throw new Error(errorMessage);
+      }
+
       this.logger.error(
         `Error sending message to Google Gemini: ${error.message}`,
         error.stack,
