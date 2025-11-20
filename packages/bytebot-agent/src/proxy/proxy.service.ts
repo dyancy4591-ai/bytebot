@@ -68,7 +68,6 @@ export class ProxyService implements BytebotAgentService {
         messages: chatMessages,
         max_tokens: 8192,
         ...(useTools && { tools: proxyTools }),
-        reasoning_effort: 'high',
       };
 
       // Make the API call
@@ -274,23 +273,9 @@ export class ProxyService implements BytebotAgentService {
   ): MessageContentBlock[] {
     const contentBlocks: MessageContentBlock[] = [];
 
-    // Handle text content
-    if (message.content) {
-      contentBlocks.push({
-        type: MessageContentType.Text,
-        text: message.content,
-      } as TextContentBlock);
-    }
+    let textContent = message.content || '';
 
-    if (message['reasoning_content']) {
-      contentBlocks.push({
-        type: MessageContentType.Thinking,
-        thinking: message['reasoning_content'],
-        signature: message['reasoning_content'],
-      } as ThinkingContentBlock);
-    }
-
-    // Handle tool calls
+    // Handle tool calls from standard tool_calls field
     if (message.tool_calls && message.tool_calls.length > 0) {
       for (const toolCall of message.tool_calls) {
         if (toolCall.type === 'function') {
@@ -312,6 +297,45 @@ export class ProxyService implements BytebotAgentService {
           } as ToolUseContentBlock);
         }
       }
+    } else {
+      // Fallback: Parse JSON code blocks from content for models like Qwen-VL
+      const jsonBlockRegex = /```json\s*(\{[\s\S]*?\})\s*```/g;
+      let match;
+      while ((match = jsonBlockRegex.exec(textContent)) !== null) {
+        try {
+          const jsonObj = JSON.parse(match[1]);
+          if (jsonObj.name && jsonObj.input) {
+            // Generate a unique ID for the tool call
+            const toolCallId = `tool_call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            contentBlocks.push({
+              type: MessageContentType.ToolUse,
+              id: toolCallId,
+              name: jsonObj.name,
+              input: jsonObj.input,
+            } as ToolUseContentBlock);
+            // Remove the JSON block from text content
+            textContent = textContent.replace(match[0], '').trim();
+          }
+        } catch (e) {
+          this.logger.warn(`Failed to parse JSON block: ${match[1]}`, e);
+        }
+      }
+    }
+
+    // Handle text content (after removing JSON blocks if any)
+    if (textContent) {
+      contentBlocks.push({
+        type: MessageContentType.Text,
+        text: textContent,
+      } as TextContentBlock);
+    }
+
+    if (message['reasoning_content']) {
+      contentBlocks.push({
+        type: MessageContentType.Thinking,
+        thinking: message['reasoning_content'],
+        signature: message['reasoning_content'],
+      } as ThinkingContentBlock);
     }
 
     // Handle refusal
