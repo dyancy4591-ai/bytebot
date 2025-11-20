@@ -26,6 +26,7 @@ export function MessageContent({
     if (
       isToolResultContentBlock(block) &&
       block.content &&
+      Array.isArray(block.content) &&
       block.content.some((contentBlock) => isImageContentBlock(contentBlock))
     ) {
       return true;
@@ -53,6 +54,8 @@ export function MessageContent({
 
           {isToolResultContentBlock(block) &&
             !block.is_error &&
+            block.content &&
+            Array.isArray(block.content) &&
             block.content.map((contentBlock, contentBlockIndex) => {
               if (isImageContentBlock(contentBlock)) {
                 return (
