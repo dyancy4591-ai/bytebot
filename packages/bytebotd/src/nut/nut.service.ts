@@ -33,6 +33,52 @@ const XKeySymToNutKeyMap: Record<string, Key> = {
   bracketright: Key.RightBracket,
   apostrophe: Key.Quote,
 
+  // Special Keys
+  Enter: Key.Enter,
+  Return: Key.Enter,
+  Escape: Key.Escape,
+  Tab: Key.Tab,
+  Backspace: Key.Backspace,
+  Delete: Key.Delete,
+  Space: Key.Space,
+  Insert: Key.Insert,
+
+  // Navigation Keys
+  Home: Key.Home,
+  End: Key.End,
+  Left: Key.Left,
+  Right: Key.Right,
+  Up: Key.Up,
+  Down: Key.Down,
+  Page_Up: Key.PageUp,
+  Page_Down: Key.PageDown,
+
+  // Function Keys
+  F1: Key.F1,
+  F2: Key.F2,
+  F3: Key.F3,
+  F4: Key.F4,
+  F5: Key.F5,
+  F6: Key.F6,
+  F7: Key.F7,
+  F8: Key.F8,
+  F9: Key.F9,
+  F10: Key.F10,
+  F11: Key.F11,
+  F12: Key.F12,
+  F13: Key.F13,
+  F14: Key.F14,
+  F15: Key.F15,
+  F16: Key.F16,
+  F17: Key.F17,
+  F18: Key.F18,
+  F19: Key.F19,
+  F20: Key.F20,
+  F21: Key.F21,
+  F22: Key.F22,
+  F23: Key.F23,
+  F24: Key.F24,
+
   // Modifier Keys
   Shift: Key.LeftShift,
   ctrl: Key.LeftControl,
@@ -55,10 +101,7 @@ const XKeySymToNutKeyMap: Record<string, Key> = {
   Caps_Lock: Key.CapsLock,
   Num_Lock: Key.NumLock,
   Scroll_Lock: Key.ScrollLock,
-
-  // Editing Keys
-  Page_Up: Key.PageUp,
-  Page_Down: Key.PageDown,
+  Print: Key.Print,
 
   // Numpad Keys
   KP_0: Key.NumPad0,
