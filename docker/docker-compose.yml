@@ -2,11 +2,8 @@ name: bytebot
 
 services:
   bytebot-desktop:
-    # Build from source
-    build:
-      context: ../packages/
-      dockerfile: bytebotd/Dockerfile
-    # Use pre-built image
+    # Pre-built image from GitHub Container Registry
+    # No build required - image is automatically pulled
     image: ghcr.io/bytebot-ai/bytebot-desktop:edge
     shm_size: "2g"
     container_name: bytebot-desktop
@@ -36,10 +33,8 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
   bytebot-agent:
-    build:
-      context: ../packages/
-      dockerfile: bytebot-agent/Dockerfile
-    # Use pre-built image
+    # Pre-built image from GitHub Container Registry
+    # No build required - image is automatically pulled
     image: ghcr.io/bytebot-ai/bytebot-agent:edge
     container_name: bytebot-agent
     restart: unless-stopped
@@ -57,13 +52,8 @@ services:
       - bytebot-network
 
   bytebot-ui:
-    build:
-      context: ../packages/
-      dockerfile: bytebot-ui/Dockerfile
-      args:
-        - BYTEBOT_AGENT_BASE_URL=${BYTEBOT_AGENT_BASE_URL:-http://bytebot-agent:9991}
-        - BYTEBOT_DESKTOP_VNC_URL=${BYTEBOT_DESKTOP_VNC_URL:-http://bytebot-desktop:9990/websockify}
-    # Use pre-built image
+    # Pre-built image from GitHub Container Registry
+    # No build required - image is automatically pulled
     image: ghcr.io/bytebot-ai/bytebot-ui:edge
     container_name: bytebot-ui
     restart: unless-stopped

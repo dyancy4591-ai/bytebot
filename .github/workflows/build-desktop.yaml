@@ -7,6 +7,8 @@ on:
     paths:
       - "docker/**"
       - "packages/bytebotd/**"
+    tags:
+      - "v*.*.*"
 
 permissions:
   contents: read
@@ -26,13 +28,18 @@ jobs:
       # 3. Set up Buildx builder
       - uses: docker/setup-buildx-action@v3
 
-      # 4. Generate OCI labels + the single "edge" tag
+      # 4. Generate OCI labels and tags (edge for main, semver for releases)
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/bytebot-ai/bytebot-desktop
-          tags: type=edge
+          tags: |
+            type=edge,branch=main
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable={{is_default_branch}}
 
       # 5. Log in to GHCR
       - name: Login to GitHub Container Registry
