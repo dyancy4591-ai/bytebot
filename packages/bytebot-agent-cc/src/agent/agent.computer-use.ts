@@ -181,17 +181,8 @@ export async function handleComputerToolUse(
       }
     }
 
-    let image: string | null = null;
-    try {
-      logger.debug('Taking screenshot');
-      image = await screenshot();
-      logger.debug('Screenshot captured successfully');
-    } catch (error) {
-      logger.error('Failed to take screenshot', error);
-    }
-
     logger.debug(`Tool execution successful for tool_use_id: ${block.id}`);
-    const toolResult: ToolResultContentBlock = {
+    return {
       type: MessageContentType.ToolResult,
       tool_use_id: block.id,
       content: [
@@ -201,19 +192,6 @@ export async function handleComputerToolUse(
         },
       ],
     };
-
-    if (image) {
-      toolResult.content.push({
-        type: MessageContentType.Image,
-        source: {
-          data: image,
-          media_type: 'image/png',
-          type: 'base64',
-        },
-      });
-    }
-
-    return toolResult;
   } catch (error) {
     logger.error(
       `Error executing ${block.name} tool: ${error.message}`,
