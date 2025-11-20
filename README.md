@@ -279,19 +279,25 @@ helm install bytebot ./helm \
 
 ## Contributing
 
-We welcome contributions! Whether it's:
+We welcome contributions from everyone! Whether you're an individual developer, an AI/ML company, or an organization using Bytebot, we'd love your help making it better.
+
+**Ways to contribute:**
 
 - 🐛 Bug fixes
 - ✨ New features
 - 📚 Documentation improvements
 - 🌐 Translations
+- 🎨 UI/UX enhancements
+- 🧪 Tests and quality improvements
 
-Please:
+**Getting started:**
 
-1. Check existing [issues](https://github.com/bytebot-ai/bytebot/issues) first
-2. Open an issue to discuss major changes
-3. Submit PRs with clear descriptions
+1. Read our [Contributing Guide](CONTRIBUTING.md) for detailed instructions
+2. Check the [Code of Conduct](CODE_OF_CONDUCT.md)
+3. Browse [open issues](https://github.com/bytebot-ai/bytebot/issues) or create a new one
 4. Join our [Discord](https://discord.com/invite/d9ewZkWPTP) to discuss ideas
+
+We especially welcome contributions from AI/ML providers and companies interested in enhancing Bytebot's capabilities!
 
 ## License
 
