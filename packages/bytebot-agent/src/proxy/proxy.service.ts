@@ -68,7 +68,6 @@ export class ProxyService implements BytebotAgentService {
         messages: chatMessages,
         max_tokens: 8192,
         ...(useTools && { tools: proxyTools }),
-        reasoning_effort: 'high',
       };
 
       // Make the API call
@@ -171,7 +170,7 @@ export class ProxyService implements BytebotAgentService {
               break;
             }
             case MessageContentType.Image: {
-              const imageBlock = block as ImageContentBlock;
+              const imageBlock = block;
               chatMessages.push({
                 role: 'user',
                 content: [
@@ -204,7 +203,7 @@ export class ProxyService implements BytebotAgentService {
               break;
             }
             case MessageContentType.Thinking: {
-              const thinkingBlock = block as ThinkingContentBlock;
+              const thinkingBlock = block;
               const message: ChatCompletionMessageParam = {
                 role: 'assistant',
                 content: null,
@@ -214,7 +213,7 @@ export class ProxyService implements BytebotAgentService {
               break;
             }
             case MessageContentType.ToolResult: {
-              const toolResultBlock = block as ToolResultContentBlock;
+              const toolResultBlock = block;
 
               if (
                 toolResultBlock.content.every(
@@ -274,11 +273,29 @@ export class ProxyService implements BytebotAgentService {
   ): MessageContentBlock[] {
     const contentBlocks: MessageContentBlock[] = [];
 
-    // Handle text content
-    if (message.content) {
+    // Handle text content and parse tool calls from content if needed
+    let content = message.content || '';
+    const toolCallsFromContent: any[] = [];
+    if ((!message.tool_calls || message.tool_calls.length === 0) && content) {
+      const jsonBlockRegex = /```json\s*(\{[\s\S]*?\})\s*```/g;
+      let match;
+      while ((match = jsonBlockRegex.exec(content)) !== null) {
+        try {
+          const parsed = JSON.parse(match[1]);
+          if (parsed.name && parsed.input) {
+            toolCallsFromContent.push(parsed);
+          }
+        } catch (e) {
+          // ignore invalid JSON
+        }
+      }
+      // Remove the JSON blocks from content
+      content = content.replace(jsonBlockRegex, '').trim();
+    }
+    if (content) {
       contentBlocks.push({
         type: MessageContentType.Text,
-        text: message.content,
+        text: content,
       } as TextContentBlock);
     }
 
@@ -312,6 +329,16 @@ export class ProxyService implements BytebotAgentService {
           } as ToolUseContentBlock);
         }
       }
+    }
+
+    // Handle tool calls parsed from content
+    for (const tool of toolCallsFromContent) {
+      contentBlocks.push({
+        type: MessageContentType.ToolUse,
+        id: `tool_${Date.now()}_${Math.random()}`,
+        name: tool.name,
+        input: tool.input,
+      } as ToolUseContentBlock);
     }
 
     // Handle refusal
