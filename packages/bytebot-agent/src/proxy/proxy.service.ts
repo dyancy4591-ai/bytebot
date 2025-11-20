@@ -61,13 +61,18 @@ export class ProxyService implements BytebotAgentService {
       systemPrompt,
       messages,
     );
+
+    // Disable tools for Qwen models as they don't support tool calling properly
+    const isQwenModel = model.toLowerCase().includes('qwen');
+    const enableTools = useTools && !isQwenModel;
+
     try {
       // Prepare the Chat Completion request
       const completionRequest: OpenAI.Chat.ChatCompletionCreateParams = {
         model,
         messages: chatMessages,
         max_tokens: 8192,
-        ...(useTools && { tools: proxyTools }),
+        ...(enableTools && { tools: proxyTools }),
         reasoning_effort: 'high',
       };
 
