@@ -7,6 +7,12 @@ description: "Use any LLM provider with Bytebot through LiteLLM proxy"
 
 LiteLLM acts as a unified proxy that lets you use 100+ LLM providers with Bytebot - including Azure OpenAI, AWS Bedrock, Anthropic, Hugging Face, Ollama, and more. This guide shows you how to set up LiteLLM with Bytebot.
 
+<Note>
+  **Do I need Anthropic/OpenAI/Google API keys if using local LLMs via proxy?**
+  
+  **No!** When using LiteLLM proxy with local models (like Ollama), you do NOT need any cloud provider API keys. The proxy handles the connection to your local LLM, and Bytebot communicates only with the proxy. See the [Local LLMs Without API Keys](#local-llms-without-api-keys) section below for setup instructions.
+</Note>
+
 ## Why Use LiteLLM?
 
 <CardGroup cols={2}>
