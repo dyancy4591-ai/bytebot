@@ -258,6 +258,9 @@ export class AgentProcessor {
     } catch (error: any) {
       if (error?.message === 'Claude Code process aborted by user') {
         this.logger.warn(`Processing aborted for task ID: ${taskId}`);
+        // Reset processor state to allow next task to be picked up
+        this.isProcessing = false;
+        this.currentTaskId = null;
       } else {
         this.logger.error(
           `Error during task processing iteration for task ID: ${taskId} - ${error.message}`,
