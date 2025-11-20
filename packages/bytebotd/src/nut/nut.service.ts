@@ -219,6 +219,17 @@ export class NutService {
     this.logger.log(`Typing text: ${text}`);
 
     try {
+      // Check if text contains non-ASCII characters
+      if (this.containsNonAscii(text)) {
+        this.logger.log(
+          'Text contains non-ASCII characters, using paste method',
+        );
+        // Use clipboard-based paste for non-ASCII characters
+        await this.pasteText(text);
+        return;
+      }
+
+      // Use character-by-character typing for ASCII text
       for (let i = 0; i < text.length; i++) {
         const char = text[i];
         const keyInfo = this.charToKeyInfo(char);
