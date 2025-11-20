@@ -211,6 +211,8 @@ export class NutService {
 
   /**
    * Types text on the keyboard.
+   * Uses a hybrid approach: types characters that have keyboard mappings,
+   * and pastes characters that don't (like Unicode characters).
    *
    * @param text The text to type.
    * @param delayMs Delay between keypresses in ms.
@@ -219,10 +221,13 @@ export class NutService {
     this.logger.log(`Typing text: ${text}`);
 
     try {
-      for (let i = 0; i < text.length; i++) {
+      let i = 0;
+      while (i < text.length) {
         const char = text[i];
         const keyInfo = this.charToKeyInfo(char);
+        
         if (keyInfo) {
+          // Character can be typed normally
           if (keyInfo.withShift) {
             // Hold shift key, press the character key, and release shift key
             await keyboard.pressKey(Key.LeftShift, keyInfo.keyCode);
@@ -234,8 +239,23 @@ export class NutService {
           if (delayMs > 0 && i < text.length - 1) {
             await new Promise((resolve) => setTimeout(resolve, delayMs));
           }
+          i++;
         } else {
-          throw new Error(`No key mapping found for character: ${char}`);
+          // Character cannot be typed, collect consecutive untypeable characters and paste them
+          let untypeableSegment = char;
+          let j = i + 1;
+          while (j < text.length && !this.charToKeyInfo(text[j])) {
+            untypeableSegment += text[j];
+            j++;
+          }
+          
+          this.logger.log(`Pasting untypeable segment: ${untypeableSegment}`);
+          await this.pasteText(untypeableSegment);
+          
+          if (delayMs > 0 && j < text.length) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+          i = j;
         }
       }
     } catch (error) {
