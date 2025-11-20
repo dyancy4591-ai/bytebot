@@ -1,0 +1,76 @@
+name: Question
+description: Ask a question about Bytebot
+title: "[Question]: "
+labels: ["question", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a question? We're here to help! Please provide as much context as possible.
+        
+        **Note**: For general discussions, consider using [GitHub Discussions](https://github.com/bytebot-ai/bytebot/discussions) or our [Discord server](https://discord.com/invite/d9ewZkWPTP).
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your Question
+      description: What would you like to know?
+      placeholder: How do I...? / Can Bytebot...? / What is the best way to...?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: What is your question about?
+      options:
+        - Installation/Setup
+        - Configuration
+        - Usage/How-to
+        - API/Integration
+        - Deployment
+        - Performance
+        - Security
+        - Contributing
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Provide any relevant context about your question
+      placeholder: |
+        I'm trying to...
+        My setup is...
+        I've already tried...
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment (if relevant)
+      description: If your question is environment-specific, please provide details
+      placeholder: |
+        - OS: [e.g., Ubuntu 22.04, macOS 14, Windows 11]
+        - Deployment method: [e.g., Docker Compose, Railway, Kubernetes]
+        - AI Provider: [e.g., Anthropic Claude, OpenAI GPT-4]
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Information
+      description: Any other information that might be helpful
+      placeholder: Screenshots, logs, or other relevant details
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      description: Please confirm the following
+      options:
+        - label: I have checked the documentation at docs.bytebot.ai
+          required: true
+        - label: I have searched existing issues and discussions
+          required: true

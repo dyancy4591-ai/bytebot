@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 Discord Community
+    url: https://discord.com/invite/d9ewZkWPTP
+    about: Join our Discord server for real-time discussions and support
+  - name: 📚 Documentation
+    url: https://docs.bytebot.ai
+    about: Check our comprehensive documentation for guides and API references
+  - name: 🗨️ GitHub Discussions
+    url: https://github.com/bytebot-ai/bytebot/discussions
+    about: Ask questions and discuss ideas with the community
+  - name: 🐦 Twitter
+    url: https://x.com/bytebot_ai
+    about: Follow us for updates and announcements
