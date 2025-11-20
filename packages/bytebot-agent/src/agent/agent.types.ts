@@ -18,6 +18,15 @@ export interface BytebotAgentService {
     useTools: boolean,
     signal?: AbortSignal,
   ): Promise<BytebotAgentResponse>;
+
+  stream(
+    systemPrompt: string,
+    messages: Message[],
+    model?: string,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<BytebotAgentResponse>>;
+
+  healthCheck(): Promise<boolean>;
 }
 
 export interface BytebotAgentModel {

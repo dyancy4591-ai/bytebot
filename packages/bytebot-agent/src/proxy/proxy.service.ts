@@ -49,6 +49,31 @@ export class ProxyService implements BytebotAgentService {
   /**
    * Main method to generate messages using the Chat Completions API
    */
+  async stream(
+    systemPrompt: string,
+    messages: Message[],
+    model: string,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<BytebotAgentResponse>> {
+    // Proxy streaming implementation would go here
+    // For now, return an empty async iterable
+    async function* emptyGenerator() {
+      // Yield nothing for basic implementation
+    }
+    return emptyGenerator();
+  }
+
+  async healthCheck(): Promise<boolean> {
+    try {
+      // Simple health check - try to list models via proxy
+      await this.openai.models.list();
+      return true;
+    } catch (error) {
+      this.logger.error(`Proxy health check failed: ${error.message}`);
+      return false;
+    }
+  }
+
   async generateMessage(
     systemPrompt: string,
     messages: Message[],

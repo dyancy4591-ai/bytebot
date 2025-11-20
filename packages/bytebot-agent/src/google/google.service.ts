@@ -45,6 +45,31 @@ export class GoogleService implements BytebotAgentService {
     });
   }
 
+  async stream(
+    systemPrompt: string,
+    messages: Message[],
+    model: string = DEFAULT_MODEL.name,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<BytebotAgentResponse>> {
+    // Google Gemini streaming implementation would go here
+    // For now, return an empty async iterable
+    async function* emptyGenerator() {
+      // Yield nothing for basic implementation
+    }
+    return emptyGenerator();
+  }
+
+  async healthCheck(): Promise<boolean> {
+    try {
+      // Simple health check - try to list models
+      await this.google.models.list();
+      return true;
+    } catch (error) {
+      this.logger.error(`Google Gemini health check failed: ${error.message}`);
+      return false;
+    }
+  }
+
   async generateMessage(
     systemPrompt: string,
     messages: Message[],

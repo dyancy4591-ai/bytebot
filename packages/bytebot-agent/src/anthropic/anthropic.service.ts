@@ -39,6 +39,35 @@ export class AnthropicService implements BytebotAgentService {
     });
   }
 
+  async stream(
+    systemPrompt: string,
+    messages: Message[],
+    model: string = DEFAULT_MODEL.name,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<BytebotAgentResponse>> {
+    // Anthropic streaming implementation would go here
+    // For now, return an empty async iterable
+    async function* emptyGenerator() {
+      // Yield nothing for basic implementation
+    }
+    return emptyGenerator();
+  }
+
+  async healthCheck(): Promise<boolean> {
+    try {
+      // Simple health check - try to list models or make a minimal request
+      await this.anthropic.messages.create({
+        model: 'claude-3-haiku-20240307',
+        max_tokens: 1,
+        messages: [{ role: 'user', content: 'test' }],
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(`Anthropic health check failed: ${error.message}`);
+      return false;
+    }
+  }
+
   async generateMessage(
     systemPrompt: string,
     messages: Message[],
