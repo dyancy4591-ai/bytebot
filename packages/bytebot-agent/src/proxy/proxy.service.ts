@@ -39,9 +39,15 @@ export class ProxyService implements BytebotAgentService {
       );
     }
 
+    // For external proxies, use OPENAI_API_KEY for authentication
+    // This allows the agent to authenticate with external LiteLLM proxies
+    const apiKey = proxyUrl
+      ? this.configService.get<string>('OPENAI_API_KEY') || 'dummy-key-for-proxy'
+      : 'dummy-key-for-proxy';
+
     // Initialize OpenAI client with proxy configuration
     this.openai = new OpenAI({
-      apiKey: 'dummy-key-for-proxy',
+      apiKey: apiKey,
       baseURL: proxyUrl,
     });
   }

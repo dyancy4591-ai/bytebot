@@ -295,6 +295,10 @@ model_list:
 
 If you prefer to run LiteLLM separately or have an existing LiteLLM deployment:
 
+<Warning>
+**Important:** When using an external LiteLLM proxy, you must configure authentication properly. The `LITELLM_MASTER_KEY` environment variable belongs **only on the proxy side**. On the Bytebot agent side, you must use `OPENAI_API_KEY` (set to the proxy master key or a virtual key generated from the proxy) for authentication.
+</Warning>
+
 ### Option 1: Modify docker-compose.yml
 
 ```yaml
@@ -304,14 +308,17 @@ services:
     environment:
       # Point to your external LiteLLM instance
       - BYTEBOT_LLM_PROXY_URL=http://your-litellm-server:4000
+      # IMPORTANT: Use OPENAI_API_KEY for authentication, not LITELLM_MASTER_KEY
+      - OPENAI_API_KEY=sk-your-proxy-master-key-or-virtual-key
     # ... rest of config
 ```
 
 ### Option 2: Use Environment Variable
 
 ```bash
-# Set the proxy URL before starting
+# Set the proxy URL and authentication key before starting
 export BYTEBOT_LLM_PROXY_URL=http://your-litellm-server:4000
+export OPENAI_API_KEY=sk-your-proxy-master-key-or-virtual-key
 
 # Start normally
 docker-compose -f docker/docker-compose.yml up -d
