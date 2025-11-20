@@ -1,0 +1,548 @@
+---
+title: "LM Studio Integration"
+description: "Use Bytebot with LM Studio for local LLM inference"
+---
+
+# Using Bytebot with LM Studio
+
+LM Studio is a popular desktop application for running large language models locally on your machine. This guide shows you how to connect Bytebot to LM Studio for completely local, private AI inference.
+
+## Why Use LM Studio with Bytebot?
+
+<CardGroup cols={2}>
+  <Card title="Complete Privacy" icon="shield">
+    All inference happens locally - no data leaves your machine
+  </Card>
+  <Card title="No API Costs" icon="dollar-sign">
+    Run unlimited tasks without paying per-token API fees
+  </Card>
+  <Card title="Offline Operation" icon="wifi-slash">
+    Works without internet connection once models are downloaded
+  </Card>
+  <Card title="Model Flexibility" icon="sliders">
+    Choose from hundreds of open-source models on Hugging Face
+  </Card>
+</CardGroup>
+
+## Prerequisites
+
+Before starting, ensure you have:
+
+- **LM Studio** installed ([download here](https://lmstudio.ai/))
+- **Docker** and **Docker Compose** installed
+- **8GB+ RAM** available (16GB+ recommended for larger models)
+- A **compatible model** downloaded in LM Studio (see recommendations below)
+
+## Recommended Models for Bytebot
+
+Bytebot works best with models that have strong vision and reasoning capabilities. Here are recommended models available in LM Studio:
+
+<Tabs>
+  <Tab title="Best Performance">
+    - **Qwen2-VL-7B** - Excellent vision + reasoning (requires ~10GB RAM)
+    - **LLaVA-v1.6-34B** - Strong multimodal capabilities (requires ~20GB RAM)
+    - **CogVLM2** - Great for visual understanding (requires ~16GB RAM)
+  </Tab>
+  <Tab title="Balanced">
+    - **LLaVA-v1.6-13B** - Good balance of speed and quality (~8GB RAM)
+    - **Qwen2-VL-2B** - Fast and efficient (~4GB RAM)
+    - **BakLLaVA** - Solid performance (~6GB RAM)
+  </Tab>
+  <Tab title="Fast/Low Memory">
+    - **LLaVA-Phi-3-mini** - Very fast, lower quality (~3GB RAM)
+    - **MobileVLM** - Optimized for speed (~2GB RAM)
+  </Tab>
+</Tabs>
+
+<Warning>
+  **Important**: Bytebot requires vision-capable models to see and interact with the desktop. Text-only models like Llama 3 or Mistral will not work properly. Always choose models with "VL" (Vision-Language) or multimodal capabilities.
+</Warning>
+
+## Setup Methods
+
+There are two ways to connect Bytebot to LM Studio:
+
+### Method 1: Direct Connection (Simpler)
+
+Connect Bytebot directly to LM Studio's OpenAI-compatible API server.
+
+### Method 2: Via LiteLLM Proxy (More Flexible)
+
+Use LiteLLM as a proxy between Bytebot and LM Studio, enabling features like fallback models and load balancing.
+
+---
+
+## Method 1: Direct Connection to LM Studio
+
+This is the simplest approach - Bytebot connects directly to LM Studio's local server.
+
+<Steps>
+  <Step title="Start LM Studio Server">
+    1. Open **LM Studio**
+    2. Go to the **Local Server** tab (left sidebar)
+    3. Select your downloaded vision model from the dropdown
+    4. Click **Start Server**
+    5. Note the server URL (usually `http://localhost:1234`)
+    
+    <Note>
+      Make sure to enable **CORS** in LM Studio settings if you plan to access it from the browser.
+    </Note>
+  </Step>
+
+  <Step title="Configure Bytebot">
+    Create or edit `docker/.env` file:
+    
+    ```bash
+    # For direct OpenAI-compatible connection
+    OPENAI_API_KEY=lm-studio
+    OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+    OPENAI_MODEL=local-model
+    ```
+    
+    <Note>
+      **Why `host.docker.internal`?** Docker containers can't access `localhost` on your host machine. Use `host.docker.internal` to reference your host's localhost from within Docker.
+      
+      On Linux, you may need to add `--add-host=host.docker.internal:host-gateway` to your docker-compose.yml or use your machine's local IP address instead.
+    </Note>
+  </Step>
+
+  <Step title="Update Docker Compose">
+    Edit `docker/docker-compose.yml` to pass the OpenAI configuration:
+    
+    ```yaml
+    services:
+      bytebot-agent:
+        # ... existing config ...
+        environment:
+          - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/bytebotdb}
+          - BYTEBOT_DESKTOP_BASE_URL=${BYTEBOT_DESKTOP_BASE_URL:-http://bytebot-desktop:9990}
+          # Add these lines for LM Studio
+          - OPENAI_API_KEY=${OPENAI_API_KEY}
+          - OPENAI_BASE_URL=${OPENAI_BASE_URL}
+          - OPENAI_MODEL=${OPENAI_MODEL}
+        # For Linux users, add this:
+        extra_hosts:
+          - "host.docker.internal:host-gateway"
+    ```
+  </Step>
+
+  <Step title="Start Bytebot">
+    ```bash
+    cd bytebot
+    docker-compose -f docker/docker-compose.yml up -d
+    ```
+    
+    Access Bytebot at [http://localhost:9992](http://localhost:9992)
+  </Step>
+
+  <Step title="Select Your Model">
+    In the Bytebot UI, you should see your LM Studio model available in the model selector. Select it and start creating tasks!
+  </Step>
+</Steps>
+
+---
+
+## Method 2: Using LiteLLM Proxy
+
+This method uses LiteLLM as a proxy, giving you more flexibility and features.
+
+<Steps>
+  <Step title="Start LM Studio Server">
+    Same as Method 1 - start LM Studio's local server on port 1234.
+  </Step>
+
+  <Step title="Configure LiteLLM for LM Studio">
+    Edit `packages/bytebot-llm-proxy/litellm-config.yaml`:
+    
+    ```yaml
+    model_list:
+      # LM Studio local model
+      - model_name: lm-studio-vision
+        litellm_params:
+          model: openai/local-model
+          api_base: http://host.docker.internal:1234/v1
+          api_key: lm-studio
+          supports_vision: true
+      
+      # Optional: Add fallback to cloud provider
+      - model_name: claude-sonnet-4
+        litellm_params:
+          model: anthropic/claude-sonnet-4-20250514
+          api_key: os.environ/ANTHROPIC_API_KEY
+    
+    # Optional: Configure fallback behavior
+    router_settings:
+      model_group_alias:
+        "smart-model": ["lm-studio-vision", "claude-sonnet-4"]
+      routing_strategy: "simple-shuffle"
+      num_retries: 2
+    ```
+  </Step>
+
+  <Step title="Update Docker Compose for Proxy">
+    Edit `docker/docker-compose.proxy.yml`:
+    
+    ```yaml
+    services:
+      bytebot-llm-proxy:
+        build:
+          context: ../packages/
+          dockerfile: bytebot-llm-proxy/Dockerfile
+        ports:
+          - "4000:4000"
+        environment:
+          - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+          - OPENAI_API_KEY=${OPENAI_API_KEY}
+          - GEMINI_API_KEY=${GEMINI_API_KEY}
+        # Add this for LM Studio access
+        extra_hosts:
+          - "host.docker.internal:host-gateway"
+        networks:
+          - bytebot-network
+    ```
+  </Step>
+
+  <Step title="Start with Proxy">
+    ```bash
+    docker-compose -f docker/docker-compose.proxy.yml up -d
+    ```
+    
+    The agent will automatically discover models from the LiteLLM proxy.
+  </Step>
+</Steps>
+
+---
+
+## Configuration Examples
+
+### Basic LM Studio Configuration
+
+```bash
+# docker/.env
+OPENAI_API_KEY=lm-studio
+OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+OPENAI_MODEL=local-model
+```
+
+### LM Studio + Cloud Fallback
+
+```yaml
+# packages/bytebot-llm-proxy/litellm-config.yaml
+model_list:
+  # Primary: LM Studio
+  - model_name: local-vision
+    litellm_params:
+      model: openai/local-model
+      api_base: http://host.docker.internal:1234/v1
+      api_key: lm-studio
+      supports_vision: true
+  
+  # Fallback: Claude for complex tasks
+  - model_name: claude-fallback
+    litellm_params:
+      model: anthropic/claude-3-5-sonnet-20241022
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+router_settings:
+  model_group_alias:
+    "hybrid-model": ["local-vision", "claude-fallback"]
+  routing_strategy: "simple-shuffle"
+  fallback_models: ["claude-fallback"]
+```
+
+### Multiple LM Studio Instances
+
+```yaml
+# Run different models on different ports
+model_list:
+  - model_name: lm-studio-fast
+    litellm_params:
+      model: openai/fast-model
+      api_base: http://host.docker.internal:1234/v1
+      api_key: lm-studio
+  
+  - model_name: lm-studio-quality
+    litellm_params:
+      model: openai/quality-model
+      api_base: http://host.docker.internal:1235/v1
+      api_key: lm-studio
+```
+
+---
+
+## Platform-Specific Instructions
+
+<Tabs>
+  <Tab title="Windows">
+    On Windows with Docker Desktop, `host.docker.internal` works out of the box:
+    
+    ```bash
+    # docker/.env
+    OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+    ```
+    
+    No additional configuration needed!
+  </Tab>
+  
+  <Tab title="macOS">
+    On macOS with Docker Desktop, `host.docker.internal` works automatically:
+    
+    ```bash
+    # docker/.env
+    OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+    ```
+    
+    No additional configuration needed!
+  </Tab>
+  
+  <Tab title="Linux">
+    On Linux, you need to add extra_hosts to docker-compose.yml:
+    
+    ```yaml
+    services:
+      bytebot-agent:
+        # ... existing config ...
+        extra_hosts:
+          - "host.docker.internal:host-gateway"
+    ```
+    
+    Or use your machine's local IP address:
+    
+    ```bash
+    # Find your local IP
+    ip addr show | grep "inet " | grep -v 127.0.0.1
+    
+    # Use it in .env
+    OPENAI_BASE_URL=http://192.168.1.100:1234/v1
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Connection refused / Cannot connect to LM Studio">
+    **Possible causes:**
+    
+    1. **LM Studio server not running**: Make sure the local server is started in LM Studio
+    2. **Wrong URL**: Verify you're using `host.docker.internal` not `localhost`
+    3. **Firewall blocking**: Check your firewall allows connections to port 1234
+    4. **Linux networking**: On Linux, add `extra_hosts` to docker-compose.yml
+    
+    **Test the connection:**
+    ```bash
+    # From your host machine
+    curl http://localhost:1234/v1/models
+    
+    # From inside the container
+    docker exec -it bytebot-agent curl http://host.docker.internal:1234/v1/models
+    ```
+  </Accordion>
+
+  <Accordion title="Model not showing in Bytebot UI">
+    **Check these:**
+    
+    1. **Model name**: Ensure the model name in your config matches what LM Studio reports
+    2. **Vision support**: Verify you're using a vision-capable model
+    3. **Restart services**: After config changes, restart Bytebot:
+       ```bash
+       docker-compose -f docker/docker-compose.yml restart bytebot-agent
+       ```
+    4. **Check logs**:
+       ```bash
+       docker-compose -f docker/docker-compose.yml logs bytebot-agent
+       ```
+  </Accordion>
+
+  <Accordion title="Slow performance / Timeouts">
+    **Optimization tips:**
+    
+    1. **Use smaller models**: Try Qwen2-VL-2B or LLaVA-Phi-3-mini for faster inference
+    2. **Increase timeout**: In litellm-config.yaml:
+       ```yaml
+       router_settings:
+         request_timeout: 600  # 10 minutes
+       ```
+    3. **GPU acceleration**: Ensure LM Studio is using your GPU (check in LM Studio settings)
+    4. **Reduce context**: Smaller context windows = faster inference
+    5. **Quantization**: Use GGUF quantized models (Q4_K_M or Q5_K_M) for better speed
+  </Accordion>
+
+  <Accordion title="Vision/Screenshot not working">
+    **Verify:**
+    
+    1. **Vision-capable model**: Ensure your model supports vision (has "VL" or multimodal in name)
+    2. **Vision flag**: In litellm-config.yaml, add:
+       ```yaml
+       litellm_params:
+         supports_vision: true
+       ```
+    3. **Image format**: LM Studio expects base64-encoded images in OpenAI format
+    4. **Model loaded**: Check LM Studio shows the model as loaded and ready
+  </Accordion>
+
+  <Accordion title="API key errors">
+    LM Studio doesn't require a real API key, but Bytebot needs something set:
+    
+    ```bash
+    # Use any dummy value
+    OPENAI_API_KEY=lm-studio
+    # or
+    OPENAI_API_KEY=not-needed
+    ```
+    
+    The actual value doesn't matter for local LM Studio connections.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Performance Optimization
+
+### Hardware Recommendations
+
+<CardGroup cols={2}>
+  <Card title="Minimum" icon="gauge-simple-min">
+    - **CPU**: 4 cores
+    - **RAM**: 8GB
+    - **GPU**: Optional (CPU inference works)
+    - **Model**: Qwen2-VL-2B, LLaVA-Phi-3-mini
+  </Card>
+  <Card title="Recommended" icon="gauge-simple-high">
+    - **CPU**: 8+ cores
+    - **RAM**: 16GB+
+    - **GPU**: NVIDIA RTX 3060+ or Apple M1+
+    - **Model**: Qwen2-VL-7B, LLaVA-v1.6-13B
+  </Card>
+</CardGroup>
+
+### LM Studio Settings
+
+For best performance with Bytebot:
+
+1. **GPU Acceleration**: Enable in LM Studio settings
+2. **Context Length**: Set to 4096-8192 tokens (balance between memory and capability)
+3. **Batch Size**: Increase for faster processing (if you have RAM)
+4. **Quantization**: Use Q4_K_M or Q5_K_M for good quality/speed balance
+
+### Model Selection Tips
+
+- **For speed**: Qwen2-VL-2B, MobileVLM
+- **For quality**: Qwen2-VL-7B, LLaVA-v1.6-13B
+- **For balance**: LLaVA-v1.6-7B, BakLLaVA
+
+---
+
+## Advanced: Hybrid Setup
+
+Combine local and cloud models for the best of both worlds:
+
+```yaml
+# packages/bytebot-llm-proxy/litellm-config.yaml
+model_list:
+  # Fast local model for simple tasks
+  - model_name: local-fast
+    litellm_params:
+      model: openai/qwen2-vl-2b
+      api_base: http://host.docker.internal:1234/v1
+      api_key: lm-studio
+      supports_vision: true
+  
+  # Cloud model for complex tasks
+  - model_name: cloud-smart
+    litellm_params:
+      model: anthropic/claude-3-5-sonnet-20241022
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+router_settings:
+  # Route based on task complexity
+  model_group_alias:
+    "auto-select": ["local-fast", "cloud-smart"]
+  routing_strategy: "latency-based"
+  
+  # Fallback to cloud if local fails
+  fallback_models: ["cloud-smart"]
+  num_retries: 2
+```
+
+Then in Bytebot, select the "auto-select" model to automatically use the best option.
+
+---
+
+## Example: Complete Setup
+
+Here's a complete working example:
+
+<Steps>
+  <Step title="Download Model in LM Studio">
+    1. Open LM Studio
+    2. Search for "Qwen2-VL-7B-Instruct-GGUF"
+    3. Download the Q4_K_M quantization
+    4. Wait for download to complete
+  </Step>
+
+  <Step title="Start LM Studio Server">
+    1. Go to Local Server tab
+    2. Select "Qwen2-VL-7B-Instruct-Q4_K_M"
+    3. Set context length to 8192
+    4. Click "Start Server"
+    5. Verify it shows "Server running on http://localhost:1234"
+  </Step>
+
+  <Step title="Configure Bytebot">
+    ```bash
+    cd bytebot
+    cat > docker/.env << EOF
+    OPENAI_API_KEY=lm-studio
+    OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+    OPENAI_MODEL=qwen2-vl-7b
+    EOF
+    ```
+  </Step>
+
+  <Step title="Update Docker Compose (Linux only)">
+    ```bash
+    # Add to docker/docker-compose.yml under bytebot-agent service:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+    ```
+  </Step>
+
+  <Step title="Start Bytebot">
+    ```bash
+    docker-compose -f docker/docker-compose.yml up -d
+    ```
+  </Step>
+
+  <Step title="Test It">
+    1. Open http://localhost:9992
+    2. Create a new task: "Take a screenshot of the desktop"
+    3. Select your LM Studio model
+    4. Watch it work!
+  </Step>
+</Steps>
+
+---
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Model Selection Guide" icon="brain" href="https://lmstudio.ai/models">
+    Browse available models in LM Studio
+  </Card>
+  <Card title="LiteLLM Integration" icon="plug" href="/deployment/litellm">
+    Advanced proxy features and configuration
+  </Card>
+  <Card title="Task Creation" icon="list-check" href="/guides/task-creation">
+    Learn how to create effective tasks
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/introduction">
+    Programmatic control of Bytebot
+  </Card>
+</CardGroup>
+
+<Note>
+  **Need help?** Join our [Discord community](https://discord.com/invite/d9ewZkWPTP) to get assistance with LM Studio setup and share your local model experiences!
+</Note>
